@@ -10,7 +10,7 @@ const ctx = new Proxy({ measureText: text => ({width:text.length * 38}), drawIma
   get(target,key) { return key in target ? target[key] : () => {}; },
 });
 function element(id='') {
-  const classes = new Set(id === 'idle' ? ['screen','active'] : ['screen']);
+  const classes = new Set(id === 'home' ? ['screen','active'] : ['screen']);
   const el = { id, value:'', textContent:'', children:[], style:{setProperty(){}}, events:{},
     classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k),toggle(k,v){v?classes.add(k):classes.delete(k)}},
     appendChild(child){this.children.push(child)}, append(...children){this.children.push(...children)},
@@ -19,7 +19,7 @@ function element(id='') {
   };
   return el;
 }
-const screens = ['idle','frame','shoot','pick','deco','result'].map(id=>{const el=element(id);elements.set(id,el);return el});
+const screens = ['home','idle','frame','shoot','pick','deco','result'].map(id=>{const el=element(id);elements.set(id,el);return el});
 const document = { documentElement:element(), body:element(),
   fonts:{load:()=>Promise.resolve([])}, createElement:()=>element(),
   getElementById(id){if(!elements.has(id))elements.set(id,element(id));return elements.get(id)},
@@ -61,6 +61,13 @@ const run = code=>vm.runInContext(code,sandbox);
   assert.ok(elements.get('result').classList.contains('active'),'Timer must compose the result');
   assert.equal(run('decoTimer'),null);
   run("go('idle')");
+  assert.ok(elements.get('home').classList.contains('active'),'Locked app must show the student home, not setup');
+  await run('openSettings()');
+  assert.ok(!elements.get('settings').classList.contains('open'),'Locked app must not open settings');
+  documentEvents.keydown({key:'Escape',target:{closest:()=>null}});
+  assert.ok(!elements.get('idle').classList.contains('active'),'Esc must not reach setup when locked');
+  assert.equal(run("tryAdmin('0000')"),false); assert.ok(!run('isAdmin'));
+  assert.equal(run("tryAdmin(DEFAULT_PIN)"),true); assert.ok(elements.get('idle').classList.contains('active'),'Correct PIN must open setup');
   assert.ok(run("document.getElementById('setupFont').children.length"), 13, 'Setup font list must be filled');
   run("document.getElementById('setupTitle').value='모덕초 졸업식'; document.getElementById('setupFooter').value='졸업을 축하해요'; document.getElementById('setupFont').value='9'; document.getElementById('setupDate').checked=false; document.getElementById('setupShots').value='6'; document.getElementById('setupFrame').value='grad'; document.getElementById('setupTheme').value='입학'; setupChanged()");
   assert.equal(run('S.title'),'모덕초 졸업식'); assert.equal(run('S.footer'),'졸업을 축하해요'); assert.equal(run('S.titleFont'),9);
@@ -79,6 +86,6 @@ const run = code=>vm.runInContext(code,sandbox);
   for(const file of fs.readdirSync(path.join(root,'assets/fonts')).filter(f=>f.endsWith('.ttf'))) {
     assert.equal(fs.readFileSync(path.join(root,'assets/fonts',file)).readUInt32BE(0),65536,'Valid TrueType signature');
   }
-  console.log('PASS: asset loading, character drawing, rotation/size/hit testing, Korean font selection, typing guard, 60-second completion, event setup (title font, fixed frame, sticker theme), font file signatures.');
+  console.log('PASS: asset loading, character drawing, rotation/size/hit testing, Korean font selection, typing guard, 60-second completion, event setup (title font, fixed frame, sticker theme), admin lock, font file signatures.');
   console.log('Scope: JavaScript integration with simulated DOM/canvas; not a real browser visual or printer test.');
 })().catch(error=>{console.error(error);process.exitCode=1});

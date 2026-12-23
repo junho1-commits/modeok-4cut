@@ -347,3 +347,30 @@ function makePageCanvas(frame, photos, opts) {
   drawPage(ctx, frame, photos, opts);
   return c;
 }
+
+/* ---------- 관리자 잠금 (PC·휴대폰 공통) ----------
+   앱을 열면 항상 학생용(잠김). 비밀번호를 맞혀야 행사 세팅·고급 설정이 열림.
+   화면 이동은 각 index.html 의 go() 가 막고, 관리자용 버튼은 class="admin-only" 로 숨김.
+   학생이 실수로 들어가는 것을 막는 용도 — 공개 저장소의 웹페이지라 강한 보안은 아님 */
+const DEFAULT_PIN = '1234';
+let isAdmin = false;
+function setAdmin(on) { isAdmin = !!on; document.body.classList.toggle('admin', isAdmin); }
+function tryAdmin(pin) {
+  if (String(pin).trim() !== (S.adminPin || DEFAULT_PIN)) return false;
+  setAdmin(true); closePin(); go(ADMIN_SCREEN);
+  return true;
+}
+function pinOpen() { const b = document.getElementById('pinBox'); return !!b && b.classList.contains('open'); }
+function closePin() { const b = document.getElementById('pinBox'); if (b) b.classList.remove('open'); }
+function askAdmin() {
+  document.getElementById('pinInput').value = '';
+  document.getElementById('pinMsg').textContent = '';
+  document.getElementById('pinBox').classList.add('open');
+  document.getElementById('pinInput').focus();
+}
+function submitPin() {
+  const input = document.getElementById('pinInput');
+  if (tryAdmin(input.value)) return;
+  input.value = ''; input.focus();
+  document.getElementById('pinMsg').textContent = '비밀번호가 달라요';
+}

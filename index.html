@@ -34,8 +34,19 @@
   .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
   .hint { position: absolute; bottom: 14px; font-size: 18px; color: var(--muted); }
 
+  /* 관리자 잠금 */
+  body:not(.admin) .admin-only { display:none !important; }
+  #pinBox { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:60; padding:20px; }
+  #pinBox.open { display:flex; }
+  #pinBox form { background:#fff; border-radius:18px; padding:24px; width:100%; max-width:360px; display:flex; flex-direction:column; gap:14px; text-align:center; }
+  #pinInput { font-size:28px; text-align:center; letter-spacing:8px; padding:10px; border:2px solid #e5e5e5; border-radius:12px; width:100%; -webkit-text-security:disc; }
+  #pinMsg { min-height:20px; font-size:16px; color:var(--accent-dark); }
+  .admin-link { background:none; border:none; color:var(--muted); font-size:15px; padding:12px 18px; cursor:pointer; }
+  #home canvas { height:58vh; width:auto; border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,.2); background:#fff; }
+
   /* 시작 화면 - 행사 세팅 */
   #idle { gap: 14px; }
+  #idle .hint { position: static; }   /* 드라이브 상태와 단축키 안내가 겹치지 않게 차례로 */
   #idle h1 { font-size: 48px; }
   .setup { display: flex; gap: 32px; align-items: stretch; justify-content: center; flex-wrap: wrap; }
   .setup-form { display: flex; flex-direction: column; gap: 9px; width: 560px; background: #fff; padding: 20px 26px; border-radius: 18px; box-shadow: 0 8px 28px rgba(0,0,0,.08); }
@@ -129,7 +140,7 @@
   #resultImg { height: 54vh; max-height: 520px; width: auto; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.25); flex-shrink: 0; }
   .result-side { width: 380px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; flex-shrink: 0; }
   .info-card { background: #fff; border-radius: 18px; padding: 14px 18px; box-shadow: 0 8px 28px rgba(0,0,0,.08); text-align: center; }
-  .info-card[hidden] { display: none; }
+  .info-card[hidden] { display: none !important; }   /* #copyAsk·#waitBox 의 display:flex 보다 우선해야 숨겨짐 */
 
   #copyAsk { display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .ask-title { margin: 0; font-size: 22px; color: var(--accent-dark); font-weight: 800; }
@@ -184,11 +195,19 @@
 </head>
 <body>
 
-<div class="gear" onclick="openSettings()">⚙</div>
+<div class="gear admin-only" onclick="openSettings()">⚙</div>
+
+<!-- 0. 학생용 첫 화면 -->
+<section id="home" class="screen active">
+  <h1 id="titleText">모덕 네컷</h1>
+  <canvas id="homePreview" width="1181" height="1748" aria-label="인쇄 미리보기"></canvas>
+  <button class="btn" onclick="startBooth()">📸 사진 찍기</button>
+  <button class="admin-link" onclick="askAdmin()">🔒 관리자</button>
+</section>
 
 <!-- 1. 행사 세팅 (선생님 화면) → 부스 시작 후에는 촬영 ↔ 인쇄가 계속 반복됨 -->
-<section id="idle" class="screen active">
-  <h1 id="titleText">모덕 네컷</h1>
+<section id="idle" class="screen">
+  <h1>행사 세팅</h1>
   <p class="sub">행사에 맞게 설정하고 <b>부스 시작</b>을 누르세요. 설정은 저장되어 다음에도 그대로 쓸 수 있어요.</p>
   <div class="setup">
     <div class="setup-form">
@@ -210,11 +229,12 @@
     </div>
   </div>
   <div class="row">
-    <button class="btn" onclick="startBooth()">▶ 부스 시작</button>
+    <button class="btn" onclick="startBooth()">▶ 부스 시작 (학생용으로 잠금)</button>
+    <button class="btn secondary small" onclick="startBooth(true)">관리자로 시험 촬영</button>
     <button class="btn secondary small" onclick="openSettings()">고급 설정 (카메라·프린터·드라이브)</button>
   </div>
-  <div id="setupDriveStatus" class="hint" style="font-size:15px;color:#2b7c43;font-weight:700;margin-top:-6px">☁ 구글 드라이브: 연결 확인 중…</div>
-  <div class="hint">Enter: 부스 시작 · 부스 진행 중 Esc: 이 화면으로 돌아오기</div>
+  <div id="setupDriveStatus" class="hint" style="font-size:15px;color:#2b7c43;font-weight:700">☁ 구글 드라이브: 연결 확인 중…</div>
+  <div class="hint">Enter: 부스 시작 · 다시 들어올 때: Esc → 🔒 관리자 → 비밀번호</div>
 </section>
 
 <!-- 2. 촬영 -->
@@ -350,6 +370,19 @@
 </section>
 
 <!-- 설정 -->
+<!-- 관리자 비밀번호 (동작은 shared/booth-core.js) -->
+<div id="pinBox" onclick="if(event.target===this)closePin()">
+  <form onsubmit="event.preventDefault();submitPin()">
+    <h2>관리자 비밀번호</h2>
+    <input id="pinInput" type="text" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="관리자 비밀번호">
+    <div id="pinMsg" role="alert"></div>
+    <div class="row">
+      <button type="submit" class="btn small">들어가기</button>
+      <button type="button" class="btn secondary small" onclick="closePin()">취소</button>
+    </div>
+  </form>
+</div>
+
 <div id="settings">
   <div class="panel">
     <h3 style="margin-top:0">설정</h3>
@@ -365,6 +398,7 @@
     <label>사용자 프레임 PNG<br><small>(1181×1748, 사진 자리는 투명)</small> <input id="setFramePng" type="file" accept="image/png"></label>
     <label>사용자 프레임 지우기 <button class="btn small secondary" onclick="clearCustomFrame()">지우기</button></label>
     <label>구글 드라이브 저장 / QR 주소<br><small>(완성 사진이 학교 Google Drive '네컷사진' 폴더에 자동 저장돼요)</small> <input id="setQrUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>관리자 비밀번호 바꾸기<br><small>(숫자 4~8자리, 이 PC에만 저장돼요)</small> <input id="setPin" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="바꿀 때만 입력"></label>
     <label>드라이브 연결 확인 <span><button class="btn small secondary" onclick="testQrUrl()">연결 확인</button> <span id="qrTestMsg"></span></span></label>
     <div class="row" style="margin-top:16px">
       <button class="btn small" onclick="saveSettings()">저장</button>
@@ -445,12 +479,15 @@ FONT_NAMES.forEach((name,i) => {
 });
 
 /* ---------- 화면 전환 ---------- */
+const ADMIN_SCREEN = 'idle';
 function go(id) {
+  if (id === ADMIN_SCREEN && !isAdmin) id = 'home';   // 잠겨 있으면 세팅 대신 학생용 첫 화면
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   clearInterval(autoBackTimer);
   clearInterval(decoTimer); decoTimer = null;
   if (id !== 'shoot') { shootSeq++; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }   // 촬영 도중 빠져나가면 촬영 루프·카메라 종료
+  if (id === 'home') { setAdmin(false); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); }
   if (id === 'idle') { shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); checkSetupDriveStatus(); }
   if (id === 'frame') renderFrames();
 }
@@ -513,17 +550,17 @@ function dummyPhotos() {   // 미리보기용 회색 사진 4장
   return dummyPhotoCache;
 }
 function renderSetupPreview() {
-  const cv = document.getElementById('setupPreview');
   const frame = frameById(S.frameId) || selectedFrame || FRAMES[0];
-  drawPage(cv.getContext('2d'), frame, dummyPhotos(), {});
+  ['setupPreview', 'homePreview'].forEach(id => drawPage(document.getElementById(id).getContext('2d'), frame, dummyPhotos(), {}));
 }
-function startBooth() {
+function startBooth(keepAdmin) {   // keepAdmin: 관리자로 시험 촬영 (잠그지 않음)
+  if (!keepAdmin) setAdmin(false);
   readSetup();
   store.set('booth.settings', JSON.stringify(S));
   applyTitle();
   chooseMode(S.shots);
 }
-fontReady.then(() => { if (document.getElementById('idle').classList.contains('active')) renderSetupPreview(); });
+fontReady.then(() => { if (['home', 'idle'].some(id => document.getElementById(id).classList.contains('active'))) renderSetupPreview(); });
 
 /* ---------- 카메라 ---------- */
 async function openCamera() {
@@ -1124,6 +1161,8 @@ function renderFrames() {
 
 /* ---------- 설정 ---------- */
 async function openSettings() {
+  if (!isAdmin) return;
+  document.getElementById('setPin').value = '';
   try { await navigator.mediaDevices.getUserMedia({ video: true }).then(s => s.getTracks().forEach(t => t.stop())); } catch (e) {}
   try { await listCameras(); } catch (e) {}
   document.getElementById('setCount').value = S.countdown;
@@ -1136,6 +1175,10 @@ async function openSettings() {
 }
 function closeSettings() { document.getElementById('settings').classList.remove('open'); }
 function saveSettings() {
+  if (!isAdmin) return;
+  const pin = document.getElementById('setPin').value.trim();
+  if (pin && !/^\d{4,8}$/.test(pin)) { alert('관리자 비밀번호는 숫자 4~8자리로 정해 주세요'); return; }
+  if (pin) S.adminPin = pin;
   S.camId = document.getElementById('camSelect').value;
   S.countdown = Math.max(2, Math.min(10, +document.getElementById('setCount').value || DEFAULTS.countdown));
   S.mirror = document.getElementById('setMirror').checked;
@@ -1160,11 +1203,12 @@ document.addEventListener('keydown', e => {
   const inField = e.target.closest('input, textarea, select, [contenteditable="true"]');
   const cur = document.querySelector('.screen.active').id;
   if (document.getElementById('settings').classList.contains('open')) return;
+  if (pinOpen()) { if (e.key === 'Escape') closePin(); return; }
   if (inField && cur === 'idle' && e.key === 'Enter' && !e.isComposing) { startBooth(); return; }   // 세팅 입력칸에서 Enter 로도 시작
   if (e.isComposing || inField) return;
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
-    if (cur === 'idle') startBooth();
+    if (cur === 'home' || cur === 'idle') startBooth();
     else if (cur === 'shoot') shootNow();
     else if (cur === 'pick' && picked.length === 4) goFrame();
     else if (cur === 'frame') goDeco();
@@ -1180,7 +1224,7 @@ document.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 's' && cur !== 'shoot') openSettings();
 });
 
-applyTitle(); applyPaper(); fillSetup(); renderSetupPreview(); checkSetupDriveStatus();
+applyTitle(); applyPaper(); go('home');
 </script>
 </body>
 </html>
