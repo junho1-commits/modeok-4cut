@@ -79,5 +79,25 @@ window.BOOTH_CHARACTERS = [
   "id": "animation_entrance_welcome",
   "label": "3D 입학 · 모덕초 환영해요",
   "src": "characters/animation_entrance_welcome.webp"
+ },
+ {
+  "id": "animation_xmas_santa",
+  "label": "3D 크리스마스 · 산타 옷 입고 반가워",
+  "src": "characters/animation_xmas_santa.webp"
+ },
+ {
+  "id": "animation_xmas_gift",
+  "label": "3D 크리스마스 · 함께 드리는 선물",
+  "src": "characters/animation_xmas_gift.webp"
+ },
+ {
+  "id": "animation_xmas_tree",
+  "label": "3D 크리스마스 · 트리 꾸미기",
+  "src": "characters/animation_xmas_tree.webp"
+ },
+ {
+  "id": "animation_xmas_heart",
+  "label": "3D 크리스마스 · 고마운 마음 하트",
+  "src": "characters/animation_xmas_heart.webp"
  }
 ];

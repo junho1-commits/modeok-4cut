@@ -32,6 +32,10 @@ const characters = [
   ['animation_entrance_bouquet', '3D 입학 · 입학을 축하해요'],
   ['animation_entrance_pencil', '3D 입학 · 씩씩한 1학년'],
   ['animation_entrance_welcome', '3D 입학 · 모덕초 환영해요'],
+  ['animation_xmas_santa', '3D 크리스마스 · 산타 옷 입고 반가워'],
+  ['animation_xmas_gift', '3D 크리스마스 · 함께 드리는 선물'],
+  ['animation_xmas_tree', '3D 크리스마스 · 트리 꾸미기'],
+  ['animation_xmas_heart', '3D 크리스마스 · 고마운 마음 하트'],
 ].map(([id, label]) => ({
   id, label, src: 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'assets/characters', id + '.png')).toString('base64'),
 }));
