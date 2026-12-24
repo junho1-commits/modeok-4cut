@@ -159,6 +159,13 @@
   .num-guide b { color: var(--accent-dark); }
   .num-filename { font-size: 12px; color: #888; margin-top: 5px; word-break: break-all; }
 
+  .fail-card { background: #fff6f6; border: 3px solid #d9435f; padding: 22px 18px; }
+  .fail-head { font-size: 17px; font-weight: 700; color: #b3324b; }
+  .fail-call { font-size: 42px; font-weight: 900; line-height: 1.25; color: #b3324b; margin: 10px 0; word-break: keep-all; }
+  .fail-guide { font-size: 17px; font-weight: 700; color: var(--fg); word-break: keep-all; }
+  .fail-teacher { margin-top: 16px; padding-top: 14px; border-top: 1px solid #f0c4cc; font-size: 14px; color: #666; word-break: keep-all; }
+  .fail-teacher .btn { margin-top: 10px; }
+
   .qr-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; }
   .qr-title { font-size: 15px; font-weight: 700; color: var(--accent-dark); }
   #qrImg { width: 120px; height: 120px; image-rendering: pixelated; background: #f3f3f3; border-radius: 8px; }
@@ -171,6 +178,7 @@
   #saveMenu[hidden] { display: none; }
   #saveMenu .btn { line-height: 1.25; }
   #saveMenu small { font-size: 13px; font-weight: 500; opacity: .8; }
+  .result-timer-hint:empty { display: none; }
   .result-timer-hint { font-size: 16px; font-weight: 700; color: var(--accent-dark); background: rgba(255,255,255,.92); padding: 8px 20px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.06); }
 
   /* 설정 */
@@ -336,6 +344,15 @@
         <div class="big-number" id="photoNumber">01번</div>
         <div class="num-guide" id="photoGuide">출력하는 곳에 가서 <b>"1번 1장 주세요"</b>라고 말하세요!</div>
         <div class="num-filename" id="savedName">드라이브: 1015-001_1장.jpg</div>
+      </div>
+
+      <!-- 3-1. 저장 실패: 드라이브에 사진이 없으므로 번호를 보여주지 않음 -->
+      <div id="failBox" class="info-card fail-card" role="alert" hidden>
+        <div class="fail-head">사진이 아직 저장되지 않았어요</div>
+        <div class="fail-call">선생님을<br>불러 주세요</div>
+        <div class="fail-guide">이 화면을 그대로 두고 기다려 주세요</div>
+        <div class="fail-teacher">선생님: 인터넷을 확인하고 다시 저장해 주세요.<br>계속 안 되면 아래 <b>파일 저장</b>으로 이 PC에 보관하세요.<br>
+          <button class="btn small" onclick="submitAndGetNumber(currentCopies, true)">🔄 다시 저장</button></div>
       </div>
 
       <!-- 4. 스마트폰용 QR 코드 -->
@@ -894,6 +911,7 @@ function compose() {
   document.getElementById('waitBox').hidden = true;
   document.getElementById('numberBox').hidden = true;
   document.getElementById('qrBox').hidden = true;
+  document.getElementById('failBox').hidden = true;
   toggleSaveMenu(false);
   document.getElementById('nextTeamBtn').textContent = '다음 친구 준비 완료 →';
   submitToken = '';
@@ -942,6 +960,8 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
   document.getElementById('waitBox').hidden = false;
   document.getElementById('numberBox').hidden = true;
   document.getElementById('qrBox').hidden = true;
+  document.getElementById('failBox').hidden = true;
+  document.getElementById('autoBack').textContent = '';
 
   if (!submitToken || !forceRetry) submitToken = newUploadToken();
 
@@ -980,17 +1000,18 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
   if (seq !== qrSeq) return;
   document.getElementById('waitBox').hidden = true;
 
-  let number = null;
-  let savedName = '';
-  if (j && j.ok) {
-    const m = /-(\d{3})_/.exec(j.name || '');
-    number = j.number || (m ? +m[1] : null);
-    savedName = j.name || `${mmdd}-${String(fallbackNo).padStart(3, '0')}_${copies}장.jpg`;
-    if (j.url) driveUrl = j.url;
-  } else {
-    number = fallbackNo;
-    savedName = `${mmdd}-${String(fallbackNo).padStart(3, '0')}_${copies}장.jpg (오프라인)`;
+  // 저장 실패: 번호를 주면 없는 사진을 출력하러 가게 되므로 선생님을 부르게 함.
+  // 자동 복귀도 걸지 않음 (첫 화면으로 돌아가면 저장 못 한 사진이 사라짐)
+  if (!j || !j.ok) {
+    document.getElementById('failBox').hidden = false;
+    if (S.autoPrint) doDirectPrint();
+    return;
   }
+
+  const m = /-(\d{3})_/.exec(j.name || '');
+  const number = j.number || (m ? +m[1] : null);
+  const savedName = j.name || `${mmdd}-${String(fallbackNo).padStart(3, '0')}_${copies}장.jpg`;
+  if (j.url) driveUrl = j.url;
 
   const numStr = String(number).padStart(2, '0') + '번';
   document.getElementById('photoNumber').textContent = numStr;
@@ -1016,7 +1037,7 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
   } else {
     qrImg.classList.remove('loading');
     qrStatus.className = 'err';
-    qrStatus.textContent = '드라이브 업로드 실패 (인터넷 확인)';
+    qrStatus.textContent = '사진은 저장됐지만 QR 주소를 받지 못했어요';
     if (qrRetryBtn) qrRetryBtn.hidden = false;
   }
 
