@@ -15,11 +15,11 @@ function element(id='') {
     classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k),toggle(k,v){v?classes.add(k):classes.delete(k)}},
     appendChild(child){this.children.push(child)}, append(...children){this.children.push(...children)},
     addEventListener(k,fn){this.events[k]=fn}, getContext:()=>ctx, toDataURL:()=> 'data:image/jpeg;base64,test',
-    getBoundingClientRect:()=>({left:0,top:0,width:1181,height:1748}), setPointerCapture(){}, closest:()=>null,
+    getBoundingClientRect:()=>({left:0,top:0,width:1181,height:1748}), setPointerCapture(){}, closest:()=>null, setAttribute(){}, focus(){}, click(){this.clicked=(this.clicked||0)+1}, width:535, height:690,
   };
   return el;
 }
-const screens = ['home','idle','frame','shoot','pick','deco','result'].map(id=>{const el=element(id);elements.set(id,el);return el});
+const screens = ['home','idle','frame','shoot','photos','pick','deco','result'].map(id=>{const el=element(id);elements.set(id,el);return el});
 const document = { documentElement:element(), body:element(),
   fonts:{load:()=>Promise.resolve([])}, createElement:()=>element(),
   getElementById(id){if(!elements.has(id))elements.set(id,element(id));return elements.get(id)},
@@ -30,7 +30,9 @@ const document = { documentElement:element(), body:element(),
 const sandbox = {document,window:{},console,Date,Math,Promise,localStorage:{getItem:()=>null},
   Image:class{constructor(){this.naturalWidth=1254;this.naturalHeight=1254}set src(value){this._src=value;queueMicrotask(()=>this.onload?.())}},
   setInterval(fn){const id=nextInterval++;intervals.set(id,fn);return id}, clearInterval:id=>intervals.delete(id), setTimeout,clearTimeout,
-  AbortController:class{constructor(){this.signal={}}abort(){}}, fetch:async()=>({json:async()=>({ok:false,error:'test sandbox has no network'})}),
+  AbortController:class{constructor(){this.signal={}}abort(){}}, URL:{createObjectURL:()=>'blob:test',revokeObjectURL(){}},
+  posted:[], fetch:async(url,opts)=>{if(opts?.method==='POST')sandbox.posted.push(JSON.parse(opts.body));return {json:async()=>sandbox.reply}},
+  reply:{ok:false,error:'test sandbox has no network'},
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root,'assets/characters/characters.js'),'utf8'),sandbox);
@@ -81,11 +83,38 @@ const run = code=>vm.runInContext(code,sandbox);
   await run('goFrame()');
   assert.ok(elements.get('frame').classList.contains('active'),'Student choice must show the frame screen');
   assert.ok(run('S.qrUrl'), 'QR/Drive URL must not be empty');
-  assert.equal(run('pcNumber()'), 1, 'pcNumber must return sequential numbers');
-  assert.equal(run('pcNumber()'), 2);
+  // 찍어 둔 사진으로 꾸미기
+  run("go('home'); startBooth(false, true)");
+  assert.ok(elements.get('photos').classList.contains('active'),'Upload button must open the photo screen');
+  assert.equal(elements.get('photoFiles').clicked,1,'Upload button must open the file picker');
+  assert.equal(elements.get('photosNext').disabled,true);
+  await run("addPhotos(['a','b'])");
+  assert.equal(run('loaded.length'),2); assert.equal(elements.get('photosNext').disabled,false);
+  run('photosDone()'); await run('fontReady');
+  await new Promise(r=>setTimeout(r));
+  assert.equal(run("picked.join()"),'0,1,0,1','Fewer than 4 photos must repeat to fill every cell');
+  assert.ok(elements.get('frame').classList.contains('active'));
+  run('retake()');
+  assert.ok(elements.get('photos').classList.contains('active'),'Retake must return to the photo screen in upload mode'); assert.equal(run('loaded.length'),2);
+  await run("addPhotos(['c','d','e'])");
+  assert.equal(run('loaded.length'),4,'At most 4 photos');
+  // 이름으로 저장
+  assert.equal(run("cleanName('  3학년 2반 홍길동!! ')"),'3학년_2반_홍길동');
+  assert.equal(run("cleanName('<b>/..ㅋㅋ')"),'b');
+  assert.equal(run("cleanName('   ')"),'');
+  run('photosDone(); compose()');
+  await run('submitPhoto(2)');
+  assert.equal(sandbox.posted.length,0,'Must not submit without a name');
+  assert.equal(elements.get('copyAsk').hidden,false);
+  sandbox.reply={ok:true,number:null,name:'1228_홍길동_2장.jpg'};
+  run("document.getElementById('photoNameInput').value='홍길동'");
+  await run('submitPhoto(2)');
+  assert.match(sandbox.posted[0].name,/^\d{4}_홍길동_2장$/);
+  assert.equal(sandbox.posted[0].submit,undefined,'submit:true would make the server use numbers instead of the name');
+  assert.equal(elements.get('numberBox').hidden,false); assert.equal(elements.get('photoName').textContent,'홍길동');
   for(const file of fs.readdirSync(path.join(root,'assets/fonts')).filter(f=>f.endsWith('.ttf'))) {
     assert.equal(fs.readFileSync(path.join(root,'assets/fonts',file)).readUInt32BE(0),65536,'Valid TrueType signature');
   }
-  console.log('PASS: asset loading, character drawing, rotation/size/hit testing, Korean font selection, typing guard, 60-second completion, event setup (title font, fixed frame, sticker theme), admin lock, font file signatures.');
+  console.log('PASS: asset loading, character drawing, rotation/size/hit testing, Korean font selection, typing guard, 60-second completion, event setup (title font, fixed frame, sticker theme), admin lock, photo upload, save by name, font file signatures.');
   console.log('Scope: JavaScript integration with simulated DOM/canvas; not a real browser visual or printer test.');
 })().catch(error=>{console.error(error);process.exitCode=1});

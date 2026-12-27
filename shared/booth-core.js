@@ -374,3 +374,113 @@ function submitPin() {
   input.value = ''; input.focus();
   document.getElementById('pinMsg').textContent = '비밀번호가 달라요';
 }
+
+/* ---------- 찍어 둔 사진으로 꾸미기 (PC·휴대폰 공통) ----------
+   첫 화면 "찍어 둔 사진으로 꾸미기" → #photos 화면에서 1~4장 고르기 → 촬영한 것과 똑같이 프레임·꾸미기로 이어짐.
+   사진 칸(535×690)에 꽉 차게 줄여 두고, 남는 쪽은 손가락·마우스로 밀어 보일 부분을 정함 */
+let photoMode = 'camera';   // 'camera' = 직접 촬영, 'upload' = 찍어 둔 사진
+let loaded = [];            // [{ src: 줄인 사진 canvas, x, y }]  x·y 는 보일 위치 0~1 (0.5 = 가운데)
+let photosLoading = 0;
+function resetPhotos() { photoMode = 'camera'; loaded = []; photosLoading = 0; }
+function startUpload() { resetPhotos(); photoMode = 'upload'; go('photos'); openPhotoPicker(); }
+function openPhotoPicker() { const f = document.getElementById('photoFiles'); f.value = ''; f.click(); }   // 같은 사진을 다시 골라도 되게 비움
+function retake() { if (photoMode === 'upload') go('photos'); else startShoot(); }
+function readPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const w = LAYOUT.photoW, h = LAYOUT.photoH, k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+      const c = document.createElement('canvas');
+      c.width = Math.max(w, Math.round(img.naturalWidth * k)); c.height = Math.max(h, Math.round(img.naturalHeight * k));
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);   // 투명한 그림은 흰 바탕
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve({ src: c, x: 0.5, y: 0.5 });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('열 수 없는 사진')); };
+    img.src = url;
+  });
+}
+async function addPhotos(files) {
+  const box = loaded, all = [...files], list = all.slice(0, 4 - box.length);   // box: 도중에 처음 화면으로 나가면 버려짐
+  if (!list.length) return;
+  photosLoading++; renderPhotos();
+  let bad = 0;
+  for (const f of list) {
+    try { const p = await readPhoto(f); if (box.length < 4) box.push(p); } catch (e) { bad++; }
+  }
+  if (box !== loaded) return;
+  photosLoading--;
+  renderPhotos(bad ? `사진 ${bad}장은 열 수 없는 형식이에요. 다른 사진을 골라 주세요`
+    : all.length > list.length ? '사진은 4장까지 들어가요. 앞의 사진만 넣었어요' : '');
+}
+function removePhoto(i) { loaded.splice(i, 1); renderPhotos(); }
+function paintPhoto(cv, p) {
+  cv.getContext('2d').drawImage(p.src, -(p.src.width - cv.width) * p.x, -(p.src.height - cv.height) * p.y);
+}
+function cropPhoto(p) {
+  const c = document.createElement('canvas'); c.width = LAYOUT.photoW; c.height = LAYOUT.photoH;
+  paintPhoto(c, p);
+  return c;
+}
+function renderPhotos(warn) {
+  const grid = document.getElementById('photoGrid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const d = document.createElement('div'); d.className = 'photo-slot';
+    const p = loaded[i];
+    if (p) {
+      const cv = cropPhoto(p); d.appendChild(cv);
+      let from = null;
+      cv.addEventListener('pointerdown', e => { from = { px: e.clientX, py: e.clientY, x: p.x, y: p.y }; cv.setPointerCapture(e.pointerId); });
+      cv.addEventListener('pointermove', e => {
+        if (!from) return;
+        const k = cv.width / cv.getBoundingClientRect().width, rw = p.src.width - cv.width, rh = p.src.height - cv.height;
+        const clamp = v => Math.max(0, Math.min(1, v));
+        if (rw > 0) p.x = clamp(from.x - (e.clientX - from.px) * k / rw);
+        if (rh > 0) p.y = clamp(from.y - (e.clientY - from.py) * k / rh);
+        paintPhoto(cv, p);
+      });
+      const end = () => { from = null; };
+      cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'photo-del'; x.textContent = '✕';
+      x.setAttribute('aria-label', `${i + 1}번째 사진 빼기`); x.onclick = () => removePhoto(i); d.appendChild(x);
+    } else {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'photo-add'; b.textContent = '＋';
+      b.setAttribute('aria-label', '사진 넣기'); b.onclick = openPhotoPicker; d.appendChild(b);
+    }
+    grid.appendChild(d);
+  }
+  const n = loaded.length;
+  document.getElementById('photosMsg').textContent = photosLoading ? '사진을 불러오는 중이에요…' : warn ? warn
+    : !n ? '＋ 를 눌러 사진을 골라 주세요 (4장까지)'
+    : n < 4 ? `${n}장 골랐어요. 빈칸은 같은 사진으로 채워져요. 사진을 밀면 위치가 바뀌어요`
+    : '사진을 밀면 보이는 부분을 바꿀 수 있어요';
+  document.getElementById('photosNext').disabled = !n || photosLoading > 0;
+}
+function photosDone() {
+  if (!loaded.length || photosLoading) return;
+  shots = loaded.map(cropPhoto);
+  picked = [0, 1, 2, 3].map(i => i % shots.length);   // 4장보다 적으면 돌아가며 채움
+  stickers = []; selStk = -1;
+  goFrame();
+}
+
+/* ---------- 사진 이름 (PC·휴대폰 공통) ----------
+   학생이 쓴 이름으로 드라이브에 저장: 1228_홍길동_2장.jpg (날짜_이름_출력매수)
+   서버(Code.gs)가 한글·영문·숫자·_·- 만 남기므로 여기서 같은 규칙으로 미리 다듬음 → 화면과 드라이브 이름이 같음 */
+function cleanName(v) { return String(v || '').normalize('NFC').replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20); }
+function showName(name) { return name.replace(/_/g, ' '); }
+function photoFileName(name, copies) {
+  const d = new Date();
+  return `${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${name}_${copies}장`;
+}
+function askName() {   // 이름 칸을 읽음. 비었으면 안내하고 '' 를 돌려줌
+  const input = document.getElementById('photoNameInput'), name = cleanName(input.value);
+  document.getElementById('nameMsg').textContent = name ? '' : '이름을 먼저 써 주세요';
+  if (!name) input.focus();
+  return name;
+}
+function clearName() { document.getElementById('photoNameInput').value = ''; document.getElementById('nameMsg').textContent = ''; }

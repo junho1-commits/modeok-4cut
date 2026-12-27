@@ -42,7 +42,7 @@
   #pinMsg { min-height:20px; font-size:16px; color:var(--accent-dark); }
   .admin-link { background:none; border:none; color:var(--muted); font-size:15px; padding:12px 18px; cursor:pointer; }
   #home { align-items:center; justify-content:center; gap:18px; }
-  #home canvas { max-width:78%; max-height:54dvh; width:auto; height:auto; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); background:#fff; }
+  #home canvas { max-width:78%; max-height:46dvh; width:auto; height:auto; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); background:#fff; }
   #home .btn { font-size:24px; min-height:68px; }
 
   /* 세팅 */
@@ -84,6 +84,15 @@
   .pick.on { border-color:var(--accent); }
   .pick .num { position:absolute; top:8px; left:8px; width:36px; height:36px; border-radius:50%; background:var(--accent); color:#fff; font-size:20px; font-weight:800; display:none; align-items:center; justify-content:center; }
   .pick.on .num { display:flex; }
+
+  /* 찍어 둔 사진 고르기 */
+  #photos { align-items:center; }
+  .photo-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:auto; width:min(100%, calc((100dvh - 230px - var(--sat) - var(--sab)) * .775)); }
+  .photo-slot { position:relative; aspect-ratio:535/690; border-radius:12px; overflow:hidden; background:#fff; }
+  .photo-slot canvas { width:100%; height:100%; display:block; touch-action:none; }
+  .photo-add { width:100%; height:100%; border:3px dashed var(--accent); border-radius:12px; background:#fff; color:var(--accent-dark); font-size:44px; }
+  .photo-del { position:absolute; top:4px; right:4px; width:44px; height:44px; border:none; border-radius:50%; background:rgba(0,0,0,.6); color:#fff; font-size:18px; }
+  #photosMsg { min-height:42px; word-break:keep-all; }
 
   /* 프레임 */
   .frames { display:flex; gap:14px; overflow-x:auto; padding:6px 8px 12px; scroll-snap-type:x mandatory; align-items:center; }
@@ -127,7 +136,10 @@
   .copies .btn { padding:12px 0; }
   .copies .btn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   #numberBox { text-align:center; background:#fff; border-radius:16px; padding:10px 14px; box-shadow:0 6px 20px rgba(0,0,0,.08); }
-  .big-number { font-size:84px; font-weight:800; line-height:1.05; color:var(--accent-dark); }
+  .big-name { font-size:40px; font-weight:800; line-height:1.2; color:var(--accent-dark); word-break:keep-all; overflow-wrap:anywhere; }
+  .name-field { display:flex; flex-direction:column; gap:4px; font-size:17px; font-weight:700; margin-bottom:4px; }
+  .name-field input { font-size:22px; padding:12px 14px; border:3px solid var(--accent); border-radius:14px; background:#fff; width:100%; }
+  #nameMsg { min-height:22px; font-size:15px; font-weight:700; color:#c22f52; }
   #sendStatus { text-align:center; font-size:17px; min-height:24px; color:var(--accent-dark); }
   .waiting { background:#fff; border-radius:16px; padding:16px 14px; box-shadow:0 6px 20px rgba(0,0,0,.08); font-size:17px; line-height:1.5; color:#444; }
   .spinner { width:38px; height:38px; margin:0 auto 10px; border-radius:50%; border:5px solid #ffd6e0; border-top-color:var(--accent); animation:spin .9s linear infinite; }
@@ -150,6 +162,7 @@
   <h1 id="titleText">모덕 네컷</h1>
   <canvas id="homePreview" width="1181" height="1748" aria-label="인쇄 미리보기"></canvas>
   <button class="btn wide" onclick="startBooth()">📸 사진 찍기</button>
+  <button class="btn secondary wide" style="font-size:20px" onclick="startBooth(false, true)">🖼 찍어 둔 사진으로 꾸미기</button>
   <button class="admin-link" onclick="askAdmin()">🔒 관리자</button>
 </section>
 
@@ -196,6 +209,18 @@
   </div>
 </section>
 
+<!-- 2-1. 찍어 둔 사진 고르기 (동작은 shared/booth-core.js) -->
+<section id="photos" class="screen">
+  <h2>꾸밀 사진을 골라요</h2>
+  <p class="sub" id="photosMsg" role="status"></p>
+  <div class="photo-grid" id="photoGrid"></div>
+  <div class="row">
+    <button class="btn secondary small" onclick="go('setup')">← 처음으로</button>
+    <button class="btn" id="photosNext" onclick="photosDone()" disabled>다음 →</button>
+  </div>
+</section>
+<input type="file" id="photoFiles" accept="image/*" multiple hidden onchange="addPhotos(this.files)">
+
 <!-- 3. 사진 고르기 -->
 <section id="pick" class="screen">
   <h2>마음에 드는 사진 4장을 순서대로 눌러요</h2>
@@ -212,7 +237,7 @@
   <p class="sub">옆으로 넘겨서 고르세요</p>
   <div class="frames grow" id="frameList"></div>
   <div class="row">
-    <button class="btn secondary small" onclick="startShoot()">← 다시 찍기</button>
+    <button class="btn secondary small" id="retakeBtn" onclick="retake()">← 다시 찍기</button>
     <button class="btn" onclick="goDeco()">꾸미기 →</button>
   </div>
 </section>
@@ -244,6 +269,10 @@
 <section id="done" class="screen">
   <img id="resultImg" alt="완성 사진">
   <div id="copyAsk">
+    <label class="name-field">이름을 써 주세요
+      <input id="photoNameInput" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="예: 3학년 2반 홍길동" onkeydown="if(event.key==='Enter'&&!event.isComposing)this.blur()">
+    </label>
+    <div id="nameMsg" role="alert"></div>
     <p class="sub">🖨 몇 장 뽑을까요?</p>
     <div class="copies" id="copyBtns">
       <button class="btn secondary on" onclick="pickCopies(1)">1장</button>
@@ -254,16 +283,16 @@
     <button class="btn wide" style="margin-top:10px" onclick="submitPhoto()">📤 사진 제출</button>
   </div>
   <div id="numberBox" hidden>
-    <div class="sub">내 사진 번호</div>
-    <div class="big-number" id="photoNumber">-</div>
-    <div class="sub">선생님께 이 번호를 말해 주세요</div>
+    <div class="sub">내 사진 이름</div>
+    <div class="big-name" id="photoName">-</div>
+    <div class="sub">선생님께 이 이름을 말해 주세요</div>
     <div class="hint" id="savedName" style="font-size:12px"></div>
   </div>
   <div id="sendStatus"></div>
   <div class="row">
     <button class="btn secondary small" id="retryBtn" onclick="submitPhoto()" hidden>다시 제출</button>
     <button class="btn small" onclick="shareImage()">💾 폰에 저장</button>
-    <button class="btn secondary small" id="nextBtn" onclick="startShoot()">제출 없이 다시 찍기</button>
+    <button class="btn secondary small" id="nextBtn" onclick="nextAfterDone()">제출 없이 다시 찍기</button>
   </div>
   <div class="hint" id="autoBack"></div>
   <div class="row admin-only"><button class="btn secondary small" onclick="go('setup')">행사 세팅으로</button></div>
@@ -294,7 +323,6 @@
     <label>드라이브 업로드 주소 <small>PC 부스의 QR 업로드 주소와 같은 Apps Script 주소 (qr-server/설치방법.md)</small> <input id="setServer" type="text" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <label>관리자 비밀번호 바꾸기 <small>숫자 4~8자리. 이 휴대폰에만 저장돼요</small> <input id="setPin" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="바꿀 때만 입력"></label>
     <div class="row"><button class="btn secondary small" onclick="testServer(true)">연결 확인</button> <span id="serverTestMsg" class="server-status"></span></div>
-    <div class="row"><button class="btn secondary small" onclick="resetNumber()">🔢 오늘 번호 1번부터 다시</button> <span id="resetMsg" class="server-status"></span></div>
     <label style="flex-direction:row;align-items:center;gap:10px"><input id="setAutoQueue" type="checkbox" style="width:24px;height:24px"> PC 자동 인쇄 대기열로 보내기 <small>(보통 끔. PC 에서 인쇄대기.bat 을 켜 둘 때만 — Code.gs 재배포 필요)</small></label>
     <div class="row">
       <button class="btn small" onclick="saveSettings()">저장</button>
@@ -307,8 +335,8 @@
 /* ============================================================
    모덕 네컷 휴대폰판
    - 규격·프레임·스티커·합성은 ../shared/booth-core.js (PC 와 공통)
-   - 흐름: 행사 세팅 → 촬영 → (6·8장) 고르기 → 프레임(고정이면 생략) → 꾸미기(시간제한 없음)
-           → 매수 선택 → "사진 제출" → Apps Script 가 그날 순서 번호를 매겨 Drive(네컷사진 폴더)에 0922-037_2장.jpg 로 저장 → 학생에게 번호 표시 → 다시 촬영
+   - 흐름: 행사 세팅 → 첫 화면에서 촬영 또는 찍어 둔 사진 고르기 → (6·8장) 고르기 → 프레임(고정이면 생략) → 꾸미기(시간제한 없음)
+           → 이름 쓰기·매수 선택 → "사진 제출" → Apps Script 가 Drive(네컷사진 폴더)에 1228_홍길동_2장.jpg 로 저장 → 첫 화면
    - 출력은 선생님이 Drive 에서 직접. (선택) print-station/ 을 켜 두면 자동 인쇄도 가능 — 그땐 Code.gs 재배포 필요
    - 휴대폰 글꼴은 4종만 내장(fonts.css): 번호는 PC 와 같음 (0 주아, 3 나눔손글씨 펜, 4 개구쟁이, 9 도현)
    ============================================================ */
@@ -361,9 +389,10 @@ function go(id) {
   document.getElementById(id).classList.add('active');
   clearInterval(autoBackTimer);
   if (id !== 'shoot') { shootSeq++; stopCamera(); }
-  if (id === 'home') { setAdmin(false); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); }
-  if (id === 'setup') { shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); testServer(false); }
-  if (id === 'frame') renderFrames();
+  if (id === 'home') { setAdmin(false); resetPhotos(); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); }
+  if (id === 'setup') { resetPhotos(); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); testServer(false); }
+  if (id === 'photos') renderPhotos();
+  if (id === 'frame') { document.getElementById('retakeBtn').textContent = photoMode === 'upload' ? '← 사진 다시 고르기' : '← 다시 찍기'; renderFrames(); }
   window.scrollTo(0, 0);
 }
 function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
@@ -412,14 +441,14 @@ function renderSetupPreview() {
   ['setupPreview', 'homePreview'].forEach(id => drawPage(document.getElementById(id).getContext('2d'), frameById(S.frameId) || selectedFrame || FRAMES[0], dummyPhotos(), {}));
 }
 function applyTitle() { document.getElementById('titleText').textContent = S.title.replace('초등학교', '') + ' 네컷'; }
-async function startBooth(keepAdmin) {   // keepAdmin: 관리자로 시험 촬영 (잠그지 않음)
+function startBooth(keepAdmin, upload) {   // keepAdmin: 관리자로 시험 촬영 (잠그지 않음), upload: 찍어 둔 사진으로 꾸미기
   if (!keepAdmin) setAdmin(false);
   readSetup(); saveS(); applyTitle();
   beep(880, 0.05);   // 첫 터치에서 소리 켜기 (아이폰은 사용자 터치 뒤에만 소리가 남)
-  try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) {}   // 화면 안 꺼지게
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});   // 화면 안 꺼지게 (기다리면 아이폰에서 사진 고르기 창이 안 열릴 수 있음)
   loadCharacters();
   shotCount = S.shots;
-  startShoot();
+  if (upload) startUpload(); else startShoot();
 }
 fontReady.then(() => { if (['home', 'setup'].some(id => document.getElementById(id).classList.contains('active'))) renderSetupPreview(); });
 
@@ -505,7 +534,7 @@ function captureFrame() {
 let skipCountdown = false;
 function shootNow() { skipCountdown = true; }
 async function startShoot() {
-  shots = []; picked = []; stickers = []; selStk = -1;
+  resetPhotos(); shots = []; picked = []; stickers = []; selStk = -1;
   go('shoot');
   const session = ++shootSeq;
   document.getElementById('thumbs').innerHTML = '';
@@ -749,25 +778,20 @@ function compose() {
   document.getElementById('copyAsk').hidden = false;
   document.getElementById('numberBox').hidden = true;
   submitToken = '';   // 새 사진 → 새 표
+  clearName();
   pickCopies(1);
   document.getElementById('sendStatus').textContent = S.serverUrl ? '' : '드라이브 주소가 없어 저장·공유만 할 수 있어요';
   document.getElementById('retryBtn').hidden = true;
-  document.getElementById('nextBtn').textContent = '제출 없이 다시 찍기';
+  document.getElementById('nextBtn').textContent = photoMode === 'upload' ? '제출 없이 사진 다시 고르기' : '제출 없이 다시 찍기';
   document.getElementById('autoBack').textContent = '';
   go('done');
 }
+function nextAfterDone() { if (document.getElementById('numberBox').hidden) retake(); else go('setup'); }   // 제출했으면 첫 화면으로
 function pickCopies(n) {
   copiesPick = n;
   document.querySelectorAll('#copyBtns .btn').forEach((b, i) => b.classList.toggle('on', i + 1 === n));
 }
-// 옛 서버(번호 기능 없음)용 예비 이름에만 쓰는 폰 자체 순번. 화면에 보여주는 번호는 항상 서버가 저장한 파일 이름에서 읽음
-function localNumber() {
-  const day = new Date().toISOString().slice(0, 10);
-  if (S.seqDay !== day) { S.seqDay = day; S.seq = 0; }
-  S.seq = (S.seq || 0) + 1; saveS();
-  return S.seq;
-}
-let submitToken = '';   // 사진 하나에 표 하나 — 다시 보내도 서버가 같은 번호를 돌려줌
+let submitToken = '';   // 사진 하나에 표 하나 — 다시 보내도 서버가 두 번 저장하지 않음
 function newToken() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)); }
 async function fetchJson(url, opts, ms) {
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
@@ -778,23 +802,22 @@ async function fetchJson(url, opts, ms) {
 async function checkStatus(token, tries) {
   for (let i = 0; i < tries; i++) {
     await sleep(3000);
-    try { const j = await fetchJson(S.serverUrl + '?action=status&token=' + token + '&t=' + Date.now(), {}, 15000); if (j && j.ok && (j.name || j.number)) return j; } catch (e) {}   // 옛 서버의 일반 응답(ok 만 있음)은 결과 아님
+    try { const j = await fetchJson(S.serverUrl + '?action=status&token=' + token + '&t=' + Date.now(), {}, 15000); if (j && j.ok && j.name) return j; } catch (e) {}   // 옛 서버의 일반 응답(ok 만 있음)은 결과 아님
   }
   return null;
 }
 async function submitPhoto() {
   if (!resultDataUrl || !S.serverUrl) return;
-  const copies = copiesPick;
+  const copies = copiesPick, name = askName();
+  if (!name) return;
   if (!submitToken) submitToken = newToken();
   document.getElementById('copyAsk').hidden = true;
   const st = document.getElementById('sendStatus'), retry = document.getElementById('retryBtn');
   retry.hidden = true;
   const wait = msg => { st.innerHTML = `<div class="waiting"><div class="spinner"></div><b>${msg}</b><br>10~20초 정도 걸려요. 화면을 끄거나 나가지 말고 잠시만 기다려 주세요 🙏</div>`; };
-  wait('사진 번호를 받는 중이에요…');
-  const d = new Date(), mmdd = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  const fallbackNo = localNumber();
-  const payload = JSON.stringify({ image: resultDataUrl, submit: true, copies, print: !!S.autoQueue, token: submitToken,
-    name: `${mmdd}-${String(fallbackNo).padStart(3, '0')}_${copies}장` });   // name 은 옛 서버용 (새 서버는 직접 번호를 매김)
+  wait('사진을 보내는 중이에요…');
+  const payload = JSON.stringify({ image: resultDataUrl, copies, print: !!S.autoQueue, token: submitToken,
+    name: photoFileName(name, copies) });   // submit:true 를 보내면 서버가 이름 대신 번호를 매기므로 보내지 않음
   let j = null;
   for (let attempt = 0; attempt < 2 && !j; attempt++) {
     try {
@@ -806,27 +829,24 @@ async function submitPhoto() {
       j = await checkStatus(submitToken, 3);
     }
   }
-  if (!j) { st.textContent = '❌ 제출하지 못했어요 — 인터넷을 확인하고 다시 제출 (같은 번호로 이어져요)'; retry.hidden = false; return; }
-  // 번호는 서버가 실제로 저장한 파일 이름(0922-005_2장.jpg)에서 읽음 → 폰 화면과 드라이브가 절대 어긋나지 않음
-  const m = /-(\d{3})_/.exec(j.name || '');
-  const number = j.number || (m ? +m[1] : null);
-  document.getElementById('photoNumber').textContent = number ? number + '번' : '번호 없음';
+  if (!j) { st.textContent = '❌ 제출하지 못했어요 — 인터넷을 확인하고 다시 제출해 주세요'; retry.hidden = false; return; }
+  document.getElementById('photoName').textContent = showName(name);
   document.getElementById('savedName').textContent = j.name ? '드라이브 파일: ' + j.name : '';
   document.getElementById('numberBox').hidden = false;
-  st.textContent = number ? `✅ 제출 완료! 선생님이 ${copies}장 뽑아 줄 거예요`
-    : '⚠ 저장은 됐지만 서버가 번호를 안 줬어요 — Apps Script 를 새 버전으로 다시 배포하세요';
+  st.textContent = `✅ 제출 완료! 선생님이 ${copies}장 뽑아 줄 거예요`;
   if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
   let left = 30;
-  document.getElementById('nextBtn').textContent = '다음 친구 →';
+  document.getElementById('nextBtn').textContent = '처음으로 →';
   const hint = document.getElementById('autoBack');
-  hint.textContent = `${left}초 후 다시 촬영을 시작해요`;
-  autoBackTimer = setInterval(() => { left--; hint.textContent = `${left}초 후 다시 촬영을 시작해요`; if (left <= 0) { clearInterval(autoBackTimer); startShoot(); } }, 1000);
+  hint.textContent = `${left}초 후 처음 화면으로 돌아가요`;
+  autoBackTimer = setInterval(() => { left--; hint.textContent = `${left}초 후 처음 화면으로 돌아가요`; if (left <= 0) { clearInterval(autoBackTimer); go('setup'); } }, 1000);
 }
 async function shareImage() {
   if (!resultDataUrl) return;
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
   const blob = await (await fetch(resultDataUrl)).blob();
-  const file = new File([blob], `4cut_${stamp}.jpg`, { type: 'image/jpeg' });
+  const name = cleanName(document.getElementById('photoNameInput').value);
+  const file = new File([blob], name ? `네컷_${name}.jpg` : `4cut_${stamp}.jpg`, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: '모덕 네컷' }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -834,16 +854,6 @@ async function shareImage() {
 }
 
 /* ---------- 고급 설정 ---------- */
-async function resetNumber() {
-  const url = document.getElementById('setServer').value.trim() || S.serverUrl;
-  const msg = document.getElementById('resetMsg');
-  if (!url || !confirm('오늘 사진 번호를 1번부터 다시 시작할까요?\n(드라이브에 이미 같은 번호의 사진이 있으면 이름이 겹칠 수 있어요. 먼저 정리해 주세요)')) return;
-  msg.textContent = '초기화 중…';
-  try {
-    const j = await (await fetch(url + '?action=resetNumber&t=' + Date.now(), { cache: 'no-store' })).json();
-    msg.textContent = j.ok ? '✅ 다음 제출부터 1번' : '실패: ' + (j.error || '');
-  } catch (e) { msg.textContent = '❌ 서버에 연결 안 됨'; }
-}
 function openSettings() {
   if (!isAdmin) return;
   document.getElementById('setPin').value = '';

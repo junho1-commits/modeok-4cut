@@ -44,6 +44,13 @@
   .admin-link { background:none; border:none; color:var(--muted); font-size:15px; padding:12px 18px; cursor:pointer; }
   #home canvas { height:58vh; width:auto; border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,.2); background:#fff; }
 
+  /* 찍어 둔 사진 고르기 */
+  .photo-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; width:min(90vw, calc((100vh - 270px) * .775)); }
+  .photo-slot { position:relative; aspect-ratio:535/690; border-radius:14px; overflow:hidden; background:#fff; }
+  .photo-slot canvas { width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  .photo-add { width:100%; height:100%; border:4px dashed var(--accent); border-radius:14px; background:#fff; color:var(--accent-dark); font-size:64px; cursor:pointer; }
+  .photo-del { position:absolute; top:8px; right:8px; width:44px; height:44px; border:none; border-radius:50%; background:rgba(0,0,0,.6); color:#fff; font-size:20px; cursor:pointer; }
+
   /* 시작 화면 - 행사 세팅 */
   #idle { gap: 14px; }
   #idle .hint { position: static; }   /* 드라이브 상태와 단축키 안내가 겹치지 않게 차례로 */
@@ -154,7 +161,10 @@
 
   .number-card { background: linear-gradient(145deg, #fff, #fff8fa); border: 2px solid #ffd6e0; }
   .num-header { font-size: 14px; font-weight: 700; color: #888; letter-spacing: 1px; }
-  .big-number { font-size: 76px; font-weight: 900; line-height: 1; color: var(--accent); margin: 4px 0; letter-spacing: -2px; }
+  .big-name { font-size: 42px; font-weight: 900; line-height: 1.2; color: var(--accent-dark); margin: 4px 0; word-break: keep-all; overflow-wrap: anywhere; }
+  .name-field { display: flex; flex-direction: column; gap: 6px; width: 100%; font-size: 22px; font-weight: 800; color: var(--accent-dark); }
+  .name-field input { font-size: 24px; padding: 10px 14px; border: 3px solid var(--accent); border-radius: 12px; width: 100%; text-align: center; user-select: text; -webkit-user-select: text; }
+  #nameMsg { min-height: 20px; font-size: 16px; font-weight: 700; color: #c22f52; }
   .num-guide { font-size: 16px; font-weight: 700; color: var(--fg); background: #fff; padding: 8px 12px; border-radius: 12px; border: 1px solid #ffd6e0; }
   .num-guide b { color: var(--accent-dark); }
   .num-filename { font-size: 12px; color: #888; margin-top: 5px; word-break: break-all; }
@@ -209,7 +219,10 @@
 <section id="home" class="screen active">
   <h1 id="titleText">모덕 네컷</h1>
   <canvas id="homePreview" width="1181" height="1748" aria-label="인쇄 미리보기"></canvas>
-  <button class="btn" onclick="startBooth()">📸 사진 찍기</button>
+  <div class="row">
+    <button class="btn" onclick="startBooth()">📸 사진 찍기</button>
+    <button class="btn secondary" onclick="startBooth(false, true)">🖼 찍어 둔 사진으로 꾸미기</button>
+  </div>
   <button class="admin-link" onclick="askAdmin()">🔒 관리자</button>
 </section>
 
@@ -258,6 +271,18 @@
   <div class="thumbs" id="thumbs"></div>
 </section>
 
+<!-- 2-1. 찍어 둔 사진 고르기 (동작은 shared/booth-core.js) -->
+<section id="photos" class="screen">
+  <h2>꾸밀 사진을 골라주세요</h2>
+  <p class="sub" id="photosMsg" role="status"></p>
+  <div class="photo-grid" id="photoGrid"></div>
+  <div class="row">
+    <button class="btn secondary small" onclick="go('idle')">← 처음으로</button>
+    <button class="btn" id="photosNext" onclick="photosDone()" disabled>다음 (프레임 고르기) →</button>
+  </div>
+</section>
+<input type="file" id="photoFiles" accept="image/*" multiple hidden onchange="addPhotos(this.files)">
+
 <!-- 3. 사진 선택 (6·8장 모드만) -->
 <section id="pick" class="screen">
   <h2>마음에 드는 사진 4장을 순서대로 골라주세요</h2>
@@ -273,7 +298,7 @@
   <h2>프레임을 골라주세요</h2>
   <div class="frames" id="frameList"></div>
   <div class="row">
-    <button class="btn secondary small" onclick="startShoot()">← 다시 찍기</button>
+    <button class="btn secondary small" id="retakeBtn" onclick="retake()">← 다시 찍기</button>
     <button class="btn" onclick="goDeco()">다음 (꾸미기) →</button>
   </div>
 </section>
@@ -312,47 +337,51 @@
   </div>
 </section>
 
-<!-- 6. 결과 / 사진 번호 발급 -->
+<!-- 6. 결과 / 이름 쓰고 저장 -->
 <section id="result" class="screen">
   <div class="result-main">
     <img id="resultImg" alt="결과 사진">
 
     <div class="result-side">
-      <!-- 1. 매수 선택 -->
+      <!-- 1. 이름·매수 -->
       <div id="copyAsk" class="info-card">
+        <label class="name-field">이름을 써 주세요
+          <input id="photoNameInput" type="text" maxlength="20" autocomplete="off" placeholder="예: 3학년 2반 홍길동" oninput="startBackTimer(60)" onkeydown="if((event.key==='Enter'&&!event.isComposing)||event.key==='Escape')this.blur()">
+        </label>
+        <div id="nameMsg" role="alert"></div>
         <h3 class="ask-title">🖨 몇 장 인쇄할까요?</h3>
-        <p class="ask-sub">장수를 누르면 사진 번호가 발급돼요</p>
+        <p class="ask-sub">장수를 누르면 이 이름으로 저장돼요</p>
         <div class="copies">
-          <button class="btn" onclick="submitAndGetNumber(1)">1장</button>
-          <button class="btn" onclick="submitAndGetNumber(2)">2장</button>
-          <button class="btn" onclick="submitAndGetNumber(3)">3장</button>
-          <button class="btn" onclick="submitAndGetNumber(4)">4장</button>
+          <button class="btn" onclick="submitPhoto(1)">1장</button>
+          <button class="btn" onclick="submitPhoto(2)">2장</button>
+          <button class="btn" onclick="submitPhoto(3)">3장</button>
+          <button class="btn" onclick="submitPhoto(4)">4장</button>
         </div>
-        <small style="color:var(--muted);font-size:13px;margin-top:6px;display:block">키보드 1~4 숫자키 또는 Enter</small>
+        <small style="color:var(--muted);font-size:13px;margin-top:6px;display:block">키보드: 이름 쓰고 Enter → 1~4 숫자키</small>
       </div>
 
       <!-- 2. 대기 화면 -->
       <div id="waitBox" class="info-card" hidden>
         <div class="spinner"></div>
         <b style="font-size:19px;color:var(--accent-dark)">구글 드라이브에 저장 중…</b>
-        <p style="margin:6px 0 0;font-size:14px;color:#666">사진 번호를 받고 있어요. 잠시만 기다려주세요</p>
+        <p style="margin:6px 0 0;font-size:14px;color:#666">잠시만 기다려주세요</p>
       </div>
 
-      <!-- 3. 사진 번호 발급 완료 -->
+      <!-- 3. 저장 완료 -->
       <div id="numberBox" class="info-card number-card" hidden>
-        <div class="num-header">내 사진 번호</div>
-        <div class="big-number" id="photoNumber">01번</div>
-        <div class="num-guide" id="photoGuide">출력하는 곳에 가서 <b>"1번 1장 주세요"</b>라고 말하세요!</div>
-        <div class="num-filename" id="savedName">드라이브: 1015-001_1장.jpg</div>
+        <div class="num-header">내 사진 이름</div>
+        <div class="big-name" id="photoName"></div>
+        <div class="num-guide" id="photoGuide"></div>
+        <div class="num-filename" id="savedName"></div>
       </div>
 
-      <!-- 3-1. 저장 실패: 드라이브에 사진이 없으므로 번호를 보여주지 않음 -->
+      <!-- 3-1. 저장 실패: 드라이브에 사진이 없으므로 완료 화면을 보여주지 않음 -->
       <div id="failBox" class="info-card fail-card" role="alert" hidden>
         <div class="fail-head">사진이 아직 저장되지 않았어요</div>
         <div class="fail-call">선생님을<br>불러 주세요</div>
         <div class="fail-guide">이 화면을 그대로 두고 기다려 주세요</div>
         <div class="fail-teacher">선생님: 인터넷을 확인하고 다시 저장해 주세요.<br>계속 안 되면 아래 <b>파일 저장</b>으로 이 PC에 보관하세요.<br>
-          <button class="btn small" onclick="submitAndGetNumber(currentCopies, true)">🔄 다시 저장</button></div>
+          <button class="btn small" onclick="submitPhoto(currentCopies, true)">🔄 다시 저장</button></div>
       </div>
 
       <!-- 4. 스마트폰용 QR 코드 -->
@@ -360,7 +389,7 @@
         <div class="qr-title">📱 스마트폰으로 사진 받기</div>
         <img id="qrImg" alt="QR 코드">
         <div id="qrStatus">카메라로 QR을 찍으면 사진이 열려요</div>
-        <button id="qrRetryBtn" class="btn small secondary" onclick="submitAndGetNumber(currentCopies, true)" hidden>🔄 드라이브 다시 저장</button>
+        <button id="qrRetryBtn" class="btn small secondary" onclick="submitPhoto(currentCopies, true)" hidden>🔄 드라이브 다시 저장</button>
       </div>
     </div>
   </div>
@@ -454,14 +483,6 @@ if (!S.qrUrl || typeof S.qrUrl !== 'string' || !S.qrUrl.trim() || S.qrUrl.includ
 }
 S.ver = 4;
 
-// PC 부스 전용 오늘 사진 순번 (001, 002…)
-function pcNumber() {
-  const day = new Date().toISOString().slice(0, 10);
-  if (S.pcSeqDay !== day) { S.pcSeqDay = day; S.pcSeq = 0; }
-  S.pcSeq = (S.pcSeq || 0) + 1;
-  store.set('booth.settings', JSON.stringify(S));
-  return S.pcSeq;
-}
 // 인화지 종류 — 캔버스(1181×1748, 100×148 비율)는 그대로 두고 인쇄 크기만 바꿈 (4×6 은 비율 차이 0.7% 라 티 안 남)
 const PAPERS = {
   selphy:  { w: 100, h: 148, name: '캐논 셀피 100×148mm' },
@@ -504,11 +525,12 @@ function go(id) {
   clearInterval(autoBackTimer);
   clearInterval(decoTimer); decoTimer = null;
   if (id !== 'shoot') { shootSeq++; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }   // 촬영 도중 빠져나가면 촬영 루프·카메라 종료
-  if (id === 'home') { setAdmin(false); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); }
-  if (id === 'idle') { shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); checkSetupDriveStatus(); }
-  if (id === 'frame') renderFrames();
+  if (id === 'home') { setAdmin(false); resetPhotos(); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); }
+  if (id === 'idle') { resetPhotos(); shots = []; picked = []; stickers = []; selStk = -1; fillSetup(); renderSetupPreview(); checkSetupDriveStatus(); }
+  if (id === 'photos') renderPhotos();
+  if (id === 'frame') { document.getElementById('retakeBtn').textContent = photoMode === 'upload' ? '← 사진 다시 고르기' : '← 다시 찍기'; renderFrames(); }
 }
-/* 흐름: 행사 세팅(부스 시작) → 촬영 → (6·8장) 사진 선택 → 프레임(고정이면 건너뜀) → 꾸미기 → 인쇄 → 다시 촬영 … (Esc 로 세팅 화면) */
+/* 흐름: 행사 세팅(부스 시작) → 촬영 또는 찍어 둔 사진 고르기 → (6·8장) 사진 선택 → 프레임(고정이면 건너뜀) → 꾸미기 → 인쇄 → 다시 촬영 … (Esc 로 세팅 화면) */
 function chooseMode(n) { shotCount = n; startShoot(); }
 async function goFrame() {
   const fixed = frameById(S.frameId);
@@ -570,12 +592,12 @@ function renderSetupPreview() {
   const frame = frameById(S.frameId) || selectedFrame || FRAMES[0];
   ['setupPreview', 'homePreview'].forEach(id => drawPage(document.getElementById(id).getContext('2d'), frame, dummyPhotos(), {}));
 }
-function startBooth(keepAdmin) {   // keepAdmin: 관리자로 시험 촬영 (잠그지 않음)
+function startBooth(keepAdmin, upload) {   // keepAdmin: 관리자로 시험 촬영 (잠그지 않음), upload: 찍어 둔 사진으로 꾸미기
   if (!keepAdmin) setAdmin(false);
   readSetup();
   store.set('booth.settings', JSON.stringify(S));
   applyTitle();
-  chooseMode(S.shots);
+  if (upload) startUpload(); else chooseMode(S.shots);
 }
 fontReady.then(() => { if (['home', 'idle'].some(id => document.getElementById(id).classList.contains('active'))) renderSetupPreview(); });
 
@@ -667,7 +689,7 @@ var shootSeq = 0, skipCountdown = false;
 function shootNow() { skipCountdown = true; }   // "바로 찍기" — 남은 카운트다운을 건너뛰고 즉시 촬영
 
 async function startShoot() {
-  shots = []; picked = []; stickers = []; selStk = -1;
+  resetPhotos(); shots = []; picked = []; stickers = []; selStk = -1;
   go('shoot');
   const session = ++shootSeq;           // 촬영 도중 다른 화면으로 나가면 세션이 바뀌어 루프가 멈춤
   document.getElementById('thumbs').innerHTML = '';
@@ -892,7 +914,6 @@ function stkClear() { stickers = []; selStk = -1; redrawDeco(); }
 })();
 
 /* ---------- 합성 ---------- */
-/* ---------- 합성 ---------- */
 let currentCopies = 1;
 let submitToken = '';
 
@@ -913,23 +934,27 @@ function compose() {
   document.getElementById('qrBox').hidden = true;
   document.getElementById('failBox').hidden = true;
   toggleSaveMenu(false);
-  document.getElementById('nextTeamBtn').textContent = '다음 친구 준비 완료 →';
+  document.getElementById('nextTeamBtn').textContent = '📸 다음 친구 바로 찍기 →';
   submitToken = '';
   driveUrl = null;
+  clearName();
   go('result');
-
-  if (S.autoPrint) { submitAndGetNumber(1); return; }   // 자동 인쇄 설정이 켜져 있으면 묻지 않고 1장 제출
-
-  let left = 60;
+  document.getElementById('photoNameInput').focus();
+  startBackTimer(60);
+}
+// 자동 복귀. 이름을 쓰는 동안에는 글자를 칠 때마다 처음부터 다시 셈
+function startBackTimer(left) {
+  clearInterval(autoBackTimer);
   const hint = document.getElementById('autoBack');
-  hint.textContent = `${left}초 후 처음 화면으로 돌아가요`;
+  const paint = () => { hint.textContent = `⏱ ${left}초 후 처음 화면으로 돌아가요`; };
+  paint();
   autoBackTimer = setInterval(() => {
-    left--; hint.textContent = `${left}초 후 처음 화면으로 돌아가요`;
+    left--; paint();
     if (left <= 0) { clearInterval(autoBackTimer); go('idle'); }
   }, 1000);
 }
 
-/* ---------- Google Drive 저장 및 사진 번호 발급 ---------- */
+/* ---------- Google Drive 저장 (학생이 쓴 이름으로) ---------- */
 let qrSeq = 0;
 let driveUrl = null;
 
@@ -943,14 +968,16 @@ async function checkDriveStatus(token, tries) {
       const res = await fetch(S.qrUrl + '?action=status&token=' + token + '&t=' + Date.now(), { signal: ctrl.signal, cache: 'no-store' });
       clearTimeout(t);
       const j = await res.json();
-      if (j && j.ok && (j.name || j.number || j.url)) return j;
+      if (j && j.ok && (j.name || j.url)) return j;
     } catch (e) {}
   }
   return null;
 }
 
-async function submitAndGetNumber(copies = 1, forceRetry = false) {
+async function submitPhoto(copies = 1, forceRetry = false) {
   if (!resultDataUrl) return;
+  const name = askName();
+  if (!name) return;
   copies = Math.max(1, Math.min(4, copies | 0));
   currentCopies = copies;
   clearInterval(autoBackTimer);
@@ -965,15 +992,12 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
 
   if (!submitToken || !forceRetry) submitToken = newUploadToken();
 
-  const d = new Date();
-  const mmdd = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  const fallbackNo = pcNumber();
+  const fileName = photoFileName(name, copies);
   const payload = JSON.stringify({
     image: resultDataUrl,
-    submit: true,          // Apps Script 가 오늘 날짜 사진 번호를 매기도록 요청
     copies: copies,        // 학생이 선택한 매수
     token: submitToken,    // 재전송 시 중복 방지용 토큰
-    name: `${mmdd}-${String(fallbackNo).padStart(3, '0')}_${copies}장`
+    name: fileName         // submit:true 를 보내면 서버가 이름 대신 번호를 매기므로 보내지 않음
   });
 
   let j = null;
@@ -1000,7 +1024,7 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
   if (seq !== qrSeq) return;
   document.getElementById('waitBox').hidden = true;
 
-  // 저장 실패: 번호를 주면 없는 사진을 출력하러 가게 되므로 선생님을 부르게 함.
+  // 저장 실패: 완료 화면을 보여주면 없는 사진을 출력하러 가게 되므로 선생님을 부르게 함.
   // 자동 복귀도 걸지 않음 (첫 화면으로 돌아가면 저장 못 한 사진이 사라짐)
   if (!j || !j.ok) {
     document.getElementById('failBox').hidden = false;
@@ -1008,14 +1032,12 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
     return;
   }
 
-  const m = /-(\d{3})_/.exec(j.name || '');
-  const number = j.number || (m ? +m[1] : null);
-  const savedName = j.name || `${mmdd}-${String(fallbackNo).padStart(3, '0')}_${copies}장.jpg`;
+  const savedName = j.name || fileName + '.jpg';
   if (j.url) driveUrl = j.url;
 
-  const numStr = String(number).padStart(2, '0') + '번';
-  document.getElementById('photoNumber').textContent = numStr;
-  document.getElementById('photoGuide').innerHTML = `출력하는 곳에 가서 <b>"${numStr} ${copies}장 주세요"</b>라고 말하세요! 🖨`;
+  const shown = showName(name);   // cleanName 을 거쳐 한글·영문·숫자만 남은 이름이라 아래 innerHTML 에 넣어도 안전
+  document.getElementById('photoName').textContent = shown;
+  document.getElementById('photoGuide').innerHTML = `출력하는 곳에 가서 <b>"${shown} ${copies}장 주세요"</b>라고 말하세요! 🖨`;
   document.getElementById('savedName').textContent = '드라이브 파일: ' + savedName;
   document.getElementById('numberBox').hidden = false;
 
@@ -1045,14 +1067,7 @@ async function submitAndGetNumber(copies = 1, forceRetry = false) {
   if (S.autoPrint) doDirectPrint();
 
   // 자동 복귀 타이머 (30초 후 처음 화면으로 복귀)
-  let left = 30;
-  const hint = document.getElementById('autoBack');
-  hint.textContent = `⏱ ${left}초 후 처음 화면으로 돌아가요 (다음 팀은 바로 촬영 클릭)`;
-  autoBackTimer = setInterval(() => {
-    left--;
-    hint.textContent = `⏱ ${left}초 후 처음 화면으로 돌아가요 (다음 팀은 바로 촬영 클릭)`;
-    if (left <= 0) { clearInterval(autoBackTimer); go('idle'); }
-  }, 1000);
+  startBackTimer(30);
 }
 
 // 이 PC에서 바로 인쇄하기 (PC 자체 프린터 사용 시)
@@ -1069,12 +1084,12 @@ function doDirectPrint() {
 }
 
 // 호환성용 alias
-function uploadForQr(force) { return submitAndGetNumber(currentCopies, force); }
-function doPrint(copies) { return submitAndGetNumber(copies); }
+function uploadForQr(force) { return submitPhoto(currentCopies, force); }
+function doPrint(copies) { return submitPhoto(copies); }
 
 function openDriveLink() {
   if (driveUrl) window.open(driveUrl, '_blank');
-  else if (S.qrUrl) submitAndGetNumber(currentCopies, true);
+  else if (S.qrUrl) submitPhoto(currentCopies, true);
 }
 
 function makeQrDataUrl(text) {
@@ -1149,7 +1164,8 @@ function saveImage(kind = 'selphy') {
   const d = new Date();
   const stamp = d.toISOString().replace(/[-:T]/g, '').slice(0, 14);
   a.href = kind === 'kodak' ? makeKodakDataUrl() : resultDataUrl;
-  a.download = `4cut_${stamp}_${kind === 'kodak' ? '4x6' : 'selphy'}.jpg`;
+  const name = cleanName(document.getElementById('photoNameInput').value);
+  a.download = `${name ? '네컷_' + name : '4cut_' + stamp}_${kind === 'kodak' ? '4x6' : 'selphy'}.jpg`;
   a.click();
 }
 
@@ -1228,18 +1244,20 @@ document.addEventListener('keydown', e => {
   if (inField && cur === 'idle' && e.key === 'Enter' && !e.isComposing) { startBooth(); return; }   // 세팅 입력칸에서 Enter 로도 시작
   if (e.isComposing || inField) return;
   if (e.key === ' ' || e.key === 'Enter') {
+    if ((cur === 'home' || cur === 'photos') && e.target.closest('button')) return;   // 버튼에 초점이 있으면 그 버튼이 눌리게
     e.preventDefault();
     if (cur === 'home' || cur === 'idle') startBooth();
     else if (cur === 'shoot') shootNow();
+    else if (cur === 'photos') { if (loaded.length) photosDone(); else openPhotoPicker(); }
     else if (cur === 'pick' && picked.length === 4) goFrame();
     else if (cur === 'frame') goDeco();
     else if (cur === 'deco') compose();
     else if (cur === 'result') {
-      if (!document.getElementById('copyAsk').hidden) submitAndGetNumber(1);
+      if (!document.getElementById('copyAsk').hidden) submitPhoto(1);
       else if (!document.getElementById('numberBox').hidden) startShoot();
     }
   }
-  if (cur === 'result' && /^[1-4]$/.test(e.key) && !document.getElementById('copyAsk').hidden) submitAndGetNumber(+e.key);
+  if (cur === 'result' && /^[1-4]$/.test(e.key) && !document.getElementById('copyAsk').hidden) submitPhoto(+e.key);
   if (e.key === 'Delete' && cur === 'deco') stkDelete();
   if (e.key === 'Escape') go('idle');
   if (e.key.toLowerCase() === 's' && cur !== 'shoot') openSettings();
